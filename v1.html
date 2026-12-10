@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud Services & Security Dashboard</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --cloud: #0284c7;
+            --sec: #059669;
+            --border: #334155;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 2rem 1rem;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 820px;
+        }
+        header {
+            margin-bottom: 1.5rem;
+        }
+        h1 { margin: 0 0 0.4rem; font-size: 1.6rem; }
+        p.subtitle { margin: 0; color: var(--muted); }
+        .filters {
+            display: flex;
+            gap: 0.5rem;
+            margin: 1.5rem 0;
+        }
+        button {
+            background: var(--card);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 0.5rem 0.9rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        button.active, button.primary {
+            background: var(--accent);
+            color: #0f172a;
+            border-color: var(--accent);
+            font-weight: 600;
+        }
+        form {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1rem;
+            display: grid;
+            grid-template-columns: 180px 1fr 1.5fr auto;
+            gap: 0.6rem;
+            margin-bottom: 1.5rem;
+        }
+        @media (max-width: 720px) {
+            form { grid-template-columns: 1fr; }
+        }
+        select, input {
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 0.55rem;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+        .error {
+            color: #f87171;
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+            min-height: 1.2em;
+        }
+        .grid {
+            display: grid;
+            gap: 0.9rem;
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1rem 1.2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+        .badge {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+            margin-bottom: 0.4rem;
+        }
+        .badge.cloud { background: var(--cloud); }
+        .badge.sec { background: var(--sec); }
+        .card h3 { margin: 0 0 0.3rem; font-size: 1.05rem; }
+        .card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+        .status-btn {
+            white-space: nowrap;
+            font-size: 0.8rem;
+        }
+        .status-btn.done {
+            border-color: #10b981;
+            color: #34d399;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>Cloud Services & Security Architecture</h1>
+        <p class="subtitle">Track infrastructure components and hardening controls for your deployment.</p>
+    </header>
+
+    <div class="filters" id="filterBar">
+        <button class="active" data-filter="">All</button>
+        <button data-filter="Cloud Service">Cloud Services</button>
+        <button data-filter="Security Measure">Security Measures</button>
+    </div>
+
+    <form id="itemForm">
+        <select id="category" required>
+            <option value="Cloud Service">Cloud Service</option>
+            <option value="Security Measure">Security Measure</option>
+        </select>
+        <input type="text" id="title" placeholder="Title (e.g., WAF, Object Storage)" maxlength="100" required>
+        <input type="text" id="detail" placeholder="Description or configuration note..." maxlength="300" required>
+        <button type="submit" class="primary">Add</button>
+    </form>
+    <div class="error" id="errorMsg"></div>
+
+    <div class="grid" id="itemList"></div>
+</div>
+
+<script>
+    let currentFilter = '';
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadItems();
+
+        document.getElementById('filterBar').addEventListener('click', (e) => {
+            if (e.target.tagName !== 'BUTTON') return;
+            document.querySelectorAll('#filterBar button').forEach(btn => btn.classList.remove('active'));
+            e.target.classList.add('active');
+            currentFilter = e.target.dataset.filter;
+            loadItems();
+        });
+
+        document.getElementById('itemForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errorMsg = document.getElementById('errorMsg');
+            errorMsg.textContent = '';
+
+            const payload = {
+                category: document.getElementById('category').value,
+                title: document.getElementById('title').value.trim(),
+                detail: document.getElementById('detail').value.trim()
+            };
+
+            const res = await fetch('/api/items', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if (!res.ok) {
+                errorMsg.textContent = data.error || 'Failed to add item.';
+                return;
+            }
+
+            document.getElementById('title').value = '';
+            document.getElementById('detail').value = '';
+            loadItems();
+        });
+    });
+
+    async function loadItems() {
+        const url = currentFilter
+            ? `/api/items?category=${encodeURIComponent(currentFilter)}`
+            : '/api/items';
+        const res = await fetch(url);
+        const items = await res.json();
+
+        const list = document.getElementById('itemList');
+        list.innerHTML = '';
+
+        items.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'card';
+
+            const info = document.createElement('div');
+
+            const badge = document.createElement('span');
+            badge.className = `badge ${item.category === 'Cloud Service' ? 'cloud' : 'sec'}`;
+            badge.textContent = item.category;
+
+            const title = document.createElement('h3');
+            title.textContent = item.title;
+
+            const detail = document.createElement('p');
+            detail.textContent = item.detail;
+
+            info.append(badge, title, detail);
+
+            const toggleBtn = document.createElement('button');
+            toggleBtn.className = `status-btn ${item.implemented ? 'done' : ''}`;
+            toggleBtn.textContent = item.implemented ? 'Configured' : 'Pending';
+            toggleBtn.addEventListener('click', () => toggleStatus(item.id));
+
+            card.append(info, toggleBtn);
+            list.appendChild(card);
+        });
+    }
+
+    async function toggleStatus(id) {
+        await fetch(`/api/items/${id}/toggle`, { method: 'PATCH' });
+        loadItems();
+    }
+</script>
+</body>
+</html>
